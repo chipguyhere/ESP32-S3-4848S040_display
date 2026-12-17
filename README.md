@@ -98,12 +98,23 @@ replace the sketch's whole `src/` folder with the export. Your own code goes in 
   by drawing the top of the screen straight into the pictures being sent to the
   panel. Only the controls at the bottom are LVGL. It shows what the hardware can
   do; most apps don't need it.
+- **RasterFireRainSnow** plays three full-screen scenes: a campfire at night, a
+  thunderstorm at sunset and a snowfall. Touch the screen to skip to the next one.
+- **RasterSpeedometer** shows a plain speedometer the old way, flickering as it is
+  erased and redrawn, then a chrome-and-glass one over a starfield. Touch the screen to
+  skip the first one. Slide a finger left and right to drive the second. Let go, and
+  after 10 seconds it carries on by itself.
+
+The last two don't use LVGL at all: they paint the whole screen, 28 times a second. They are
+showcases. To see how they work, start with `raster.h` in either folder.
 
 The animated ones show two things in the bottom corners:
 
 - **Bottom right:** how many frames per second the screen is drawing, and how busy
   each of the ESP32's two cores is, e.g. `30 FPS | CPU 85%,60%`.
 - **Bottom left:** which core your program runs on.
+
+(The two full-screen showcases print theirs to the Serial Monitor instead.)
 
 ---
 
@@ -135,6 +146,8 @@ void loop() {
   and 270.
 - **`display.setBacklight(percent)`** — screen brightness, 0 to 100. 0 turns the
   backlight off.
+- **`display.setBacklightLevel(level)`** — the same from 0.0 to 1.0, in finer steps, for
+  smooth fades.
 - **`display.sleep()` / `display.wake()`** — turn the screen off and back on.
 - **`lv_setup.halfResolution = true;`** before `lv_setup.begin()` — see
   [Half resolution](#half-resolution) below. Every example has this line, ready to

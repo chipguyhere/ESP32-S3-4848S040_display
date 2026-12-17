@@ -87,10 +87,17 @@ find its own floor, and judge the porches by eye (the porting guide's lesson fro
 
 ## Backlight
 
-`ledcAttach(38, 5000, 12)`: a dedicated LEDC channel at 5 kHz, 12-bit, mapping 1–100 %
-onto `S040_BL_MIN_DUTY` (2)…4095, as on the YC-SM43P. The converter (U5, a boost LED
-driver) is enabled through R13 and pulled down by R14. **TODO (bench):** the dimmest
-distinguishable duty, audible noise at 5 kHz, and the current at a few levels.
+A dedicated LEDC channel on GPIO38, 12-bit, at **1 kHz** (`S040_BL_PWM_HZ`), mapping levels
+onto `S040_BL_MIN_DUTY` (640)…4095. The converter (U5, a boost LED driver) is enabled
+through R13 and pulled down by R14.
+
+Until 2026-12-17 it was 5 kHz from a floor of 2, as on the YC-SM43P, and fades looked like a switch:
+the pin's duty was measured to follow the fade, but the light didn't. The first chipguy library for
+this board had found the light to begin at 40/255 with `analogWrite()`'s 1 kHz, about 157 µs a pulse,
+which at 5 kHz is most of the 200 µs period. Inferred: U5 takes that long to start at each
+enable. At 1 kHz with the floor at 640 the fades in the raster examples look smooth (owner). A
+percentage below 100 is therefore brighter than it was before. **TODO (bench):**
+the exact floor, audible noise at 1 kHz, and the current at a few levels.
 
 ## Rotation and touch
 
@@ -299,6 +306,66 @@ software at all four rotations and on both cores:
   the fill task.
 
 Also checked by finger, at 0° and 90°. Not tested: soaks longer than a few minutes.
+
+## The full-screen raster examples
+
+*2026-12-17. `RasterFireRainSnow` and `RasterSpeedometer`, ported from
+`chipguy_ESP32-CYD-Resistive_display`. One board, core 3.3.12.*
+
+### Why they have framebuffers
+
+On the CYD these examples send each chunk straight to the panel, racing its scan. The CYD's
+panel has its own memory, so a frame can be sent once and shown for two refreshes. This panel
+has none: a full-screen `setRasterRows()` band would have to draw every refresh, 23.6 ms at
+12 MHz with both cores, and these pictures take 22–35 ms. So `raster.cpp` draws strips in internal RAM, and DMA
+copies them into whichever of the three framebuffers isn't on screen. The display's normal
+GDMA fill shows it. `setRasterRows()` remains the right tool for what fits in one refresh.
+
+The other change is orientation. The CYD's panel scans the landscape picture's columns, this one its
+rows, so the drawing and the assets are row-ordered throughout.
+
+### The frame
+
+At 16 MHz the panel refreshes at 56.4 Hz, and a frame every second refresh is 28.2 fps with 35.5 ms
+to draw it. At the default 12 MHz it would be 21 fps. **TODO (bench):** 16 MHz on more
+than one panel.
+
+1. The scene's step, shared between the cores.
+2. 60 strips of 8 rows. Two workers, one a core, each take the next undrawn one. On claiming a
+   strip a worker queues DMA for the pictures it needs, then draws the strip it claimed before.
+3. The finished strip goes to PSRAM by DMA. When all have landed, `setActiveFramebuffer()`.
+
+| ms | Speedometer, at rest / 204 mph | Fire | Storm | Snow |
+|---|---|---|---|---|
+| Draw time (elapsed) | 27 / 34 | 26–28 | 25–28 | 22–23 |
+
+Soaked on one board: `RasterFireRainSnow` for 8 minutes, one late frame at each scene change (the new
+scene's tables and pictures are made then, with the backlight off) and none between;
+`RasterSpeedometer` for 6.5 minutes, none.
+
+### What made the difference
+
+- **Fetching pictures ahead by DMA.** Compositing the dial read it from PSRAM through the cache
+  at about 48 cycles a pixel; with the strip's data already in internal RAM, 24.
+- **Driving GDMA directly.** `esp_async_memcpy()` does cache maintenance on every call: 6 ms a frame on
+  each core. The CPU never touches the framebuffers and writes the pictures back once, so none
+  is needed. (The bounce fill does the same, for the same reason.)
+- **Two pixels a store.** A store to internal RAM costs about 5 cycles whatever its width.
+- **Pictures that move by being read from elsewhere.** The snow's clouds and the sky behind
+  them are one 960-pixel-wide picture that repeats; drifting changes only the DMA's start address.
+  Only the receiving side of the S3's AHB GDMA needs aligned addresses. It is
+  error-diffused, not ordered-dithered, because sliding an ordered pattern by a pixel flips its parity.
+- **SIMD for bilinear scaling** (the snow's growing mountains): 8.7 cycles a pixel against 43.7 in
+  C, checked equal on 960,000 random pixels.
+- **Not worth it:** running the drawing code from the flash cache instead of internal RAM made no
+  consistent difference.
+
+**A bug worth remembering.** A strip that asked for no pictures was still handed its fetch buffer, with
+an earlier strip's data in it. The snow scene scaled that into the sky: faint dark tiles, 8 rows tall, that
+moved with the mountains, and some 25 ms of CPU a frame. The host preview passed null and looked right.
+What showed it was reading a frame back from the board's framebuffer.
+
+Internal RAM is the tight resource: about 27 KB is left in `RasterFireRainSnow`.
 
 ## The design shared with the 7-7B
 

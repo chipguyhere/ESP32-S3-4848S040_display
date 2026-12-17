@@ -2571,7 +2571,7 @@ void ESP32S3_4848S040::wake() {
     st7701Cmd(_board, 0x11);   // SLPOUT
     delay(120);
     st7701Cmd(_board, 0x29);   // DISPON
-    setBacklight(_backlight ? _backlight : 100);
+    setBacklightLevel(_backlight);
 }
 
 
@@ -2863,29 +2863,37 @@ bool ESP32S3_4848S040::begin(uint32_t pclk_hz, uint16_t rotation) {
 }
 
 // GPIO38 drives the backlight boost converter's EN input through R13 (HIGH =
-// lit; R14 holds it low until then).  A dedicated 12-bit LEDC channel at
-// 5 kHz rather than analogWrite(), whose frequency setting is sketch-global.
-// 1..100 % maps linearly onto S040_BL_MIN_DUTY..4095.  The floor of 2 is the
-// YC-SM43P's (the dimmest level distinguishable there).  **TODO (bench):**
-// confirm the floor and that 5 kHz is silent on this board's converter.
-#ifndef S040_BL_MIN_DUTY
-#define S040_BL_MIN_DUTY 2
+// lit; R14 holds it low until then).  A dedicated 12-bit LEDC channel rather
+// than analogWrite(), whose frequency setting is sketch-global.
+//
+// The converter stays dark for roughly the first 150 us of every pulse, so
+// the PWM must be slow enough for that to be a small part of the period: at the
+// 5 kHz this library first used (200 us), nearly all of the range was dark.  At
+// 1 kHz the light begins at about 640 of 4095 (40 of 255, found on this board
+// with the earlier chipguy_4848S040_display library), and levels are mapped
+// from there up.
+#ifndef S040_BL_PWM_HZ
+#define S040_BL_PWM_HZ 1000
 #endif
-void ESP32S3_4848S040::setBacklight(int percentage) {
-    if (percentage > 100) percentage = 100;
+#ifndef S040_BL_MIN_DUTY
+#define S040_BL_MIN_DUTY 640
+#endif
+void ESP32S3_4848S040::setBacklightLevel(float level) {
+    if (!(level > 0)) level = 0;
+    if (level > 1) level = 1;
+    if (level > 0) _backlight = level;
     if (!_blAttached) {
-        if (!ledcAttach(PIN_LCD_BL, 5000, 12)) {
-            digitalWrite(PIN_LCD_BL, percentage > 0 ? HIGH : LOW);
+        if (!ledcAttach(PIN_LCD_BL, S040_BL_PWM_HZ, 12)) {
+            digitalWrite(PIN_LCD_BL, level > 0 ? HIGH : LOW);
             return;
         }
         _blAttached = true;
     }
-    if (percentage <= 0) {
-        ledcWrite(PIN_LCD_BL, 0);
-        return;
-    }
-    _backlight = (uint8_t)percentage;
-    ledcWrite(PIN_LCD_BL, S040_BL_MIN_DUTY + (uint32_t)(4095 - S040_BL_MIN_DUTY) * percentage / 100);
+    ledcWrite(PIN_LCD_BL, level > 0 ? S040_BL_MIN_DUTY + (uint32_t)((4095 - S040_BL_MIN_DUTY) * level + 0.5f) : 0);
+}
+
+void ESP32S3_4848S040::setBacklight(int percentage) {
+    setBacklightLevel(percentage / 100.0f);
 }
 
 void ESP32S3_4848S040::setBacklight(bool on) {

@@ -19,6 +19,7 @@ scrollOverlay	KEYWORD1
 
 begin	KEYWORD2
 setBacklight	KEYWORD2
+setBacklightLevel	KEYWORD2
 getFramebuffer	KEYWORD2
 getFramebuffer2	KEYWORD2
 getFramebuffer3	KEYWORD2

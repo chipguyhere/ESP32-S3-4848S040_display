@@ -252,6 +252,9 @@ public:
     // Backlight, 0..100 %.  0 is off; 1..100 drive GPIO38's PWM.
     void setBacklight(int percentage);
     void setBacklight(bool on);
+    // The same in fine steps, for fades: 0.0 (off) .. 1.0, linear in light.  For
+    // a fade that looks even, pass powf(b, 2.2f) with b going evenly from 0 to 1.
+    void setBacklightLevel(float level);
 
     // Panel sleep: backlight off, DISPOFF, SLPIN (120 ms).  wake() reverses it
     // and restores the last brightness.  The RGB stream keeps running.
@@ -609,7 +612,7 @@ private:
     uint32_t _defaultPclk = S040_PANEL_PCLK_HZ, _minPclk = S040_MIN_PCLK_HZ;
     bool _panelInit();     // ST7701S init table over the board's 3-wire SPI
     bool _blAttached = false;
-    uint8_t _backlight = 100;
+    float _backlight = 1.0f;   // the last level that wasn't off, for wake()
 
     // 180-degree rotation, fixed at begin().  When true, the bounce-buffer fill
     // presents physical pixel p as logical pixel (_width*_height - 1 - p): the
