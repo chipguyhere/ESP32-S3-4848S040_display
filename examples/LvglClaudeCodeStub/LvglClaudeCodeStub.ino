@@ -1,9 +1,9 @@
 /*******************************************************************************
- * ESP32-S3 4848S040 LVGL 9.3 Claude Code Stub
+ * ESP32-4848S040 LVGL 9.3 Claude Code Stub
  *
  * A minimal starting point for building an LVGL application from scratch on
- * the ESP32-S3 4848S040 development board (ST7701 480x480 RGB LCD + GT911
- * capacitive touch).
+ * the ESP32-4848S040 board (480x480 RGB LCD +
+ * GT911 capacitive touch).
  *
  * This is the same scaffold as the Lvgl93SquarelineLauncher example, but with
  * the SquareLine-generated UI removed.  Instead of designing the interface
@@ -22,15 +22,15 @@
  * touching the display/touch/LVGL plumbing.
  *
  * Requires the following libraries:
- *   - chipguy_4848S040_display  (display + touch + relays, this library)
+ *   - chipguy_ESP32-S3-4848S040_display  (display + touch, this library)
+ *   - chipguy_ESP32-S3-4848S040_board   (shared I2C bus + expander; a dependency)
  *   - lvgl 9
  *
  * Arduino IDE Board Settings:
  *   - Board: ESP32S3 Dev Module
  *   - PSRAM: OPI PSRAM
- *   - Upload Speed: 460800
- *   - Flash Size: 16 MegaBytes (128 megabits)
- *   - USB CDC On Boot: Enabled
+ *   - USB CDC On Boot: Disabled  (Serial is UART0: the CH340C behind the USB-C port)
+ *   - Flash Size: 16MB (128Mb), Partition Scheme: 16M Flash (3MB APP/9.9MB FATFS)
  *
  * Copyright (c) 2025 chipguyhere
  * MIT License
@@ -42,9 +42,6 @@
 #include "lvgl.h"
 #include "lv_setup.hpp"
 
-// The board's 3 onboard relays are available too, should your app need them:
-//   #include <chipguy_4848S040_relays.h>
-//   ESP32_4848S040_Relays relays;  then relays.begin(); in setup().
 
 // Fonts
 // The Montserrat font is built into LVGL in multiple sizes, each size takes up memory.
@@ -59,13 +56,24 @@
 
 
 void setup() {
-    // Note: USB serial output on this device is Serial0,
-    // and "USB CDC On Boot" must be enabled to see anything
-    Serial0.begin(115200);
+    // Serial is UART0, the CH340C behind the USB-C port (USB CDC On Boot: Disabled).
+    Serial.begin(115200);
+#if ARDUINO_USB_CDC_ON_BOOT && ARDUINO_USB_MODE
+    // Serial is the S3's USB-Serial/JTAG.  With the cable in but no serial
+    // monitor open, each print would wait up to 100 ms for a reader that never
+    // comes, stalling LVGL; drop the output instead.
+    Serial.setTxTimeoutMs(0);
+#endif
 
-    // Initialize display, touch, and LVGL
+    // Initialize display, touch, and LVGL.
+    // Rotation: lv_setup.begin(90), (180) or (270) turns the picture and the
+    // touch for a panel mounted turned.  0 = USB-C on the right edge.
+    // Half resolution: LVGL draws 240x240 and the display scales it up 2x,
+    // smoothly.  Much faster motion and scrolling; small text looks softer.
+    // Good for walk-up UIs with big buttons.  Uncomment to try it:
+    // lv_setup.halfResolution = true;
     lv_setup.begin();
-    Serial0.printf("LVGL initialized with %dx%d touchscreen\n", display.width(), display.height());
+    Serial.printf("LVGL initialized with %dx%d touchscreen\n", display.width(), display.height());
 
     // Start the application's own setup
     ui_init();
