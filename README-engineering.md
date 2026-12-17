@@ -298,7 +298,7 @@ software at all four rotations and on both cores:
   `verifyEvery` makes late chunks of its own with Arduino on core 0: it reads PSRAM by CPU in
   the fill task.
 
-Not tested: a finger on the glass, and soaks longer than a few minutes.
+Also checked by finger, at 0° and 90°. Not tested: soaks longer than a few minutes.
 
 ## The design shared with the 7-7B
 
