@@ -47,8 +47,8 @@ In the **Tools** menu, set:
   disabled, `Serial` prints to it)*
 - **Flash Size:** 16MB (128Mb)
 - **Partition Scheme:** 16M Flash (3MB APP/9.9MB FATFS)
-- **Arduino Runs On:** Core 0 for smoother screens. Core 1 works too. See
-  [Which core to run on](#which-core-to-run-on) below.
+- **Arduino Runs On:** Core 1 *(the default; see
+  [Which core to run on](#which-core-to-run-on))*
 
 Plug the board's USB-C port into your computer. It powers the whole board, screen
 included, and it is where you upload and read `Serial`.
@@ -69,6 +69,9 @@ your own, use **File ▸ Save As** first, so your work lives outside the library
 Each example folder has its own `lv_setup.hpp` and `lv_conf.h`, so a copied sketch
 stands on its own.
 
+**[See pictures of all of them](examples/README.md)**, with what each one is good for and how
+to hand one to an AI.
+
 ### LvglClaudeCodeStub — write the UI yourself (by hand or with an AI)
 
 The UI lives in `ui.h` / `ui.cpp` in the sketch folder. `ui_init()` gets a live
@@ -88,9 +91,6 @@ replace the sketch's whole `src/` folder with the export. Your own code goes in 
 - **LvglCalculator** is a working calculator.
 - **LvglBouncingBalls** is an animation. Sliders set how many balls there are and
   how fast they move.
-- **LvglScrollingLists** shows lists of text, either two side by side or one wide
-  one. Its **Image** button swaps in a big picture instead. Turn on **Auto-scroll**
-  to watch them move by themselves.
 - **LvglScrollOverlay** shows two long lists that scroll perfectly smoothly. A switch
   turns the trick off, so you can feel the difference. See
   [Smooth scrolling](#smooth-scrolling).
@@ -108,11 +108,8 @@ replace the sketch's whole `src/` folder with the export. Your own code goes in 
 The last two don't use LVGL at all: they paint the whole screen, 28 times a second. They are
 showcases. To see how they work, start with `raster.h` in either folder.
 
-The animated ones show two things in the bottom corners:
-
-- **Bottom right:** how many frames per second the screen is drawing, and how busy
-  each of the ESP32's two cores is, e.g. `30 FPS | CPU 85%,60%`.
-- **Bottom left:** which core your program runs on.
+The animated ones show, at the bottom right, how many frames per second the screen is
+drawing, and how busy each of the ESP32's two cores is, e.g. `30 FPS | CPU 1%,85%`.
 
 (The two full-screen showcases print theirs to the Serial Monitor instead.)
 
@@ -162,17 +159,15 @@ The ESP32 has two processor cores, numbered 0 and 1. This screen has no memory o
 its own, so the ESP32 must re-send the whole picture about 42 times a second. That
 work always runs on core 1.
 
-Your program (`setup()`, `loop()` and LVGL) runs on the core chosen in **Tools ▸
-Arduino Runs On**:
+Leave your program (`setup()`, `loop()` and LVGL) on core 1 too. That is the Arduino
+default, **Tools ▸ Arduino Runs On ▸ Core 1**. Both jobs use the same memory, PSRAM. On one
+core, sending the picture can interrupt your program whenever it needs to. On two cores
+they can both reach for that memory at once, and if the picture arrives late, the screen
+shows a glitch.
 
-- **Core 0 is smoother.** LVGL draws on core 0 while core 1 sends pixels. With a
-  lot moving on screen, that is about half again as many frames per second.
-- **Core 1 is the safer choice for some sketches.** Keep core 1 if your sketch
-  moves a lot of data through PSRAM (big images, large buffers). On core 0 that
-  traffic can compete with the screen and show brief flickering bands.
-
-Either setting works. The **Why?** button in the examples explains the same thing on
-screen.
+LVGL draws more slowly this way. That is fine for buttons, text and settings. For fast
+movement, use the parts of this library that don't wait for LVGL, such as
+[smooth scrolling](#smooth-scrolling).
 
 ### Half resolution
 

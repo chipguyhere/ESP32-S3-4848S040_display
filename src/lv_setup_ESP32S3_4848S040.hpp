@@ -164,18 +164,26 @@ public:
     //   while LVGL renders the next area into a second band.  The band memory
     //   is split in two, so this costs no extra SRAM.  The task runs on the
     //   display core (LV_SETUP_DISPLAY_CORE), next to the bounce fill: the fill
-    //   preempts it, so the two PSRAM users never compete across cores.  It
-    //   pays off when LVGL runs on the other core (Tools > Arduino Runs On:
-    //   Core 0), where LVGL's work -- SRAM only -- doesn't contend for PSRAM.
+    //   preempts it, so the two PSRAM users never compete across cores.
+    //   Keep LVGL there too (Tools > Arduino Runs On: Core 1, the default).
+    //   Core 0 draws faster but can compete with the fill for PSRAM: see
+    //   README-engineering.md, "Arduino's core, and the PSRAM gate".
     // halfResolution: LVGL works at half the panel each way (240x240) and the
     //   display scales that up 2x, interpolating (see
     //   display.setHalfResolution()).  A quarter of the pixels to draw, copy
     //   and send from PSRAM: much smoother motion, softer small text.  For
     //   walk-up UIs with big buttons.  Off by default.
+    // psramGate: while the display fetches a chunk from PSRAM, hold LVGL and
+    //   loop() off its core, so they can't use PSRAM at the same moment (see
+    //   display.setPsramGate()).  Applies when they share the display's core
+    //   (Arduino Runs On: Core 1, the default); on the other core it stays
+    //   off, and display.setPsramGate(1) after begin() turns it on there.
+    //   Costs LVGL about 6-8 % of its speed.
     bool tripleBuffer = true;
     bool frameTick = true;
     bool halfResolution = false;
     bool asyncCopy = true;
+    bool psramGate = true;
 
     // Called with every touch reading, after it is mapped to LVGL's
     // coordinates and before LVGL acts on it, and may change it (the scroll
@@ -264,6 +272,9 @@ public:
         if (viaRenderer && tripleBuffer) display.allocateThirdFramebuffer();
         if (viaRenderer && rowCache && !halfResolution)
             display.setRowCache(true);   // GDMA or the CPU fill on the display core
+        if (psramGate && xPortGetCoreID() == LV_SETUP_DISPLAY_CORE &&
+            !display.setPsramGate(1 << LV_SETUP_DISPLAY_CORE))
+            Serial.println("lv_setup: no memory for the PSRAM gate; running without it");
         Serial.println("Display initialized");
         display.setBacklight(true);
 

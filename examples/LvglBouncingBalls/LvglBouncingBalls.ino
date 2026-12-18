@@ -19,8 +19,7 @@
  *   - PSRAM: OPI PSRAM
  *   - USB CDC On Boot: Disabled  (Serial is UART0: the CH340C behind the USB-C port)
  *   - Flash Size: 16MB (128Mb), Partition Scheme: 16M Flash (3MB APP/9.9MB FATFS)
- *   - Arduino Runs On: Core 0 for the best frame rate (Core 1 works too; the
- *     screen then shows a note, and its "Why?" button explains the choice)
+ *   - Arduino Runs On: Core 1 (the default)
  *
  * Copyright (c) 2025 chipguyhere
  * MIT License
@@ -58,10 +57,6 @@ void setup() {
     // Build the bouncing-balls screen.
     ui_init();
 
-    // setup() and loop() -- and so LVGL -- run on the core chosen in
-    // Tools > Arduino Runs On; the display driver works on core 1.  Show both,
-    // with a nudge when they share core 1.
-    show_core_notice();
     show_perf_label();
 }
 
@@ -96,83 +91,11 @@ static void show_perf_label() {
     lv_obj_set_style_bg_color(g_perf, lv_color_black(), 0);
     lv_obj_set_style_bg_opa(g_perf, LV_OPA_50, 0);
     lv_obj_set_style_text_color(g_perf, lv_color_white(), 0);
-    lv_obj_set_style_pad_all(g_perf, 4, 0);
+    lv_obj_set_style_pad_hor(g_perf, 4, 0);
+    lv_obj_set_style_pad_ver(g_perf, 2, 0);          // clear of the speed slider
     lv_obj_align(g_perf, LV_ALIGN_BOTTOM_RIGHT, 0, 0);
     lv_label_set_text(g_perf, "");
     lv_timer_create(perf_update, 1000, NULL);
-}
-
-// ---- Which core runs what, bottom left, with a [Why] explanation ----
-
-static const char *kWhyText =
-    "This board's screen has no memory of its own, so this display driver "
-    "re-sends every pixel from PSRAM about 35 times a second. That work, and "
-    "copying what LVGL draws into the picture, always runs on core 1: both "
-    "use the PSRAM bus, and on one core they take turns instead of colliding.\n\n"
-    "LVGL itself mostly works in internal RAM. When Arduino (setup, loop, and "
-    "so LVGL) runs on core 0, LVGL draws the next part of the screen while "
-    "core 1 moves pixels. With many balls that is about half again as many "
-    "frames per second. Under the heaviest loads you may rarely see a brief "
-    "flicker band.\n\n"
-    "This is advice about THIS display driver, not a rule for every "
-    "sketch.\n\n"
-    "A sketch that uses PSRAM heavily (image assets, big buffers, or any "
-    "other reason) should usually stay on core 1. On core 1, the display's "
-    "work can interrupt it, so the two take turns with PSRAM. On core 0, "
-    "nothing makes it give way, and its PSRAM traffic can stall the "
-    "display. That kind of app often cares little about animation frame "
-    "rate anyway. Keeping everything on core 1 keeps all the heavy PSRAM "
-    "use on one core. Measure your own app before you move it.\n\n"
-    "To change it: Tools > Arduino Runs On > Core 0.";
-
-static void why_clicked(lv_event_t *e) {
-    LV_UNUSED(e);
-    lv_obj_t *mb = lv_msgbox_create(NULL);   // modal
-    lv_msgbox_add_title(mb, "Why core 0?");
-    lv_msgbox_add_text(mb, kWhyText);
-    lv_msgbox_add_close_button(mb);
-    int32_t w = lv_display_get_horizontal_resolution(NULL) - 40;
-    lv_obj_set_width(mb, w < 560 ? w : 560);
-    // Fit the screen height; the text scrolls inside if it's taller.
-    lv_obj_set_style_max_height(mb, lv_display_get_vertical_resolution(NULL) - 40, 0);
-    lv_obj_set_flex_grow(lv_msgbox_get_content(mb), 1);
-}
-
-static void show_core_notice() {
-    lv_obj_t *scr = lv_screen_active();
-    int32_t W = lv_display_get_horizontal_resolution(NULL);
-
-    // A row along the bottom left, leaving the bottom right to the
-    // frame-rate / CPU label.
-    int32_t rowW = W - 24 - 190;
-    lv_obj_t *row = lv_obj_create(scr);
-    lv_obj_remove_style_all(row);
-    lv_obj_set_size(row, rowW, LV_SIZE_CONTENT);
-    lv_obj_align(row, LV_ALIGN_BOTTOM_LEFT, 12, -6);
-    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(row, 8, 0);
-
-    int app = xPortGetCoreID();
-    lv_obj_t *msg = lv_label_create(row);
-    if (app == LV_SETUP_DISPLAY_CORE)
-        lv_label_set_text_fmt(msg, "Arduino on core %d, display on core %d. Run Arduino on core 0 "
-                              "for improved performance.", app, LV_SETUP_DISPLAY_CORE);
-    else
-        lv_label_set_text_fmt(msg, "Arduino on core %d, display on core %d.", app, LV_SETUP_DISPLAY_CORE);
-    lv_label_set_long_mode(msg, LV_LABEL_LONG_WRAP);
-    lv_obj_set_style_text_color(msg, app == LV_SETUP_DISPLAY_CORE ? lv_color_hex(0xFFD060)
-                                                                  : lv_color_hex(0xA0A0B0), 0);
-    // As wide as its text, so the button sits right after it; wraps only if
-    // the row is too narrow for both (portrait).
-    lv_obj_set_width(msg, LV_SIZE_CONTENT);
-    lv_obj_set_style_max_width(msg, rowW - 70, 0);
-
-    lv_obj_t *btn = lv_button_create(row);
-    lv_obj_set_style_pad_hor(btn, 12, 0);
-    lv_obj_set_style_pad_ver(btn, 4, 0);
-    lv_obj_add_event_cb(btn, why_clicked, LV_EVENT_CLICKED, NULL);
-    lv_label_set_text(lv_label_create(btn), "Why?");
 }
 
 void loop() {

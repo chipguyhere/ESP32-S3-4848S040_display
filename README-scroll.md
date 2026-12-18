@@ -115,11 +115,16 @@ Changes your program makes inside a moving list (a label, a pressed row) are dra
 ring and show at once, for rows that were on screen when the scroll began. Other rows'
 changes show once the list stops and is scrolled again.
 
-## Core 0 or core 1
+## Which core
 
-Both give every panel frame. On core 0 LVGL draws ahead on one core while the other writes
-the rows to PSRAM. The README's [advice on cores](README.md#which-core-to-run-on) stands
-either way.
+Leave Arduino on core 1, the default, as the README's
+[advice on cores](README.md#which-core-to-run-on) says. The list moves on every panel frame
+on either core. On core 0 LVGL draws ahead faster, so very fast flicks wait for it less, but
+it can then compete with the display for PSRAM.
+
+On core 1, `lv_setup` also pauses LVGL while the display fetches from PSRAM
+(`lv_setup.psramGate`, on by default). LVGL then draws about 15 % fewer rows ahead, which
+the table below, measured before that, doesn't show.
 
 ## How fast it is
 

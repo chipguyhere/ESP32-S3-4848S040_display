@@ -28,8 +28,7 @@
  *   - PSRAM: OPI PSRAM
  *   - USB CDC On Boot: Disabled  (Serial is UART0: the CH340C behind the USB-C port)
  *   - Flash Size: 16MB (128Mb), Partition Scheme: 16M Flash (3MB APP/9.9MB FATFS)
- *   - Arduino Runs On: Core 0 or Core 1.  The lists move equally smoothly; on
- *     core 0 LVGL draws ahead faster, so very fast flicks don't wait for it.
+ *   - Arduino Runs On: Core 1 (the default)
  *
  * Copyright (c) 2026 chipguyhere
  * MIT License

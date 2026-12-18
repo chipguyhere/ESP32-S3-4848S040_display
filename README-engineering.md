@@ -122,7 +122,8 @@ red marker at logical (100, 50) found on the expected physical pixel at 0, 90, 1
 | core 0 | 84–85 (42 fps), 33–36 % \| 32–34 % | 53–56 (~27 fps), 82–85 % \| 74–80 % |
 
 No late fills in any of the eight runs after boot (2 at the first boot of a flash, as
-on the 7-7B). As there, Arduino on core 0 is the faster choice when a lot moves.
+on the 7-7B). Arduino on core 0 is faster when a lot moves, but core 1 is the recommended
+setting: see [Arduino's core, and the PSRAM gate](#arduinos-core-and-the-psram-gate).
 
 Soak, Arduino on core 0, 20 balls, 5 minutes at rotation 0: ~27 fps throughout,
 **0 late fills, no crash or watchdog line** (149 STAT lines). One board, so 5
@@ -410,6 +411,50 @@ starts the display from a short-lived task on core 1. The I²C bus is started
 first, on the app's core, where touch and the sketch's own I²C traffic run.
 
 ---
+
+#### Arduino's core, and the PSRAM gate
+
+**Recommended: Arduino on core 1** (since 2026-12-17; the examples used to suggest core 0).
+LVGL is treated as a widget renderer that may be slow, and fast motion goes around it: the
+scroll overlay, gathered chunks, raster bands. What matters more is that nothing competes
+with the fill for PSRAM.
+
+Sharing core 1 is not enough by itself to keep them apart. The fill task preempts LVGL, but
+with the GDMA fill the CPU is free while the DMA runs, and LVGL carries on and may read or
+write PSRAM meanwhile. The PSRAM gate closes that gap: a higher-priority task occupies
+core 1 until the chunk has landed. `lv_setup.begin()` turns it on when LVGL is on the
+display's core; `lv_setup.psramGate = false` before it leaves it off. With Arduino on core 0
+it stays off unless the sketch calls `display.setPsramGate(1)`. Sketches that don't use
+`lv_setup` (the full-screen raster examples) don't have it.
+
+Measured 2026-12-17 on one board, rotation 0, 12 MHz (bounce period 913 µs), 20 s a figure.
+The text list is half width. The picture is full width, in PSRAM, scrolled by LVGL:
+
+| Arduino on | Gate | 20 balls | Text list | Picture | Longest fill, interrupt to landed |
+|---|---|---|---|---|---|
+| core 1 | off | 17.2 fps | 14.5 | 10.0 | 587 µs |
+| core 1 | on (`2`) | 16.0 | 13.4 | 9.4 | 377 µs |
+| core 0 | off | 26.8 | 20.8 | 21.1 | 765 µs |
+| core 0 | on (`1`) | 22.1 | 17.5 | 21.1 | 537 µs |
+
+**No late, missed or dropped fills in any of the twelve runs**, so on this panel the case
+for core 1 is margin, not a glitch these loads reproduced. On the 1024 × 600 -7B the
+difference was plain: about 480 late chunks on core 0 against 4 on core 1 in the same
+scroll-overlay test.
+
+The scroll overlay with Arduino on core 1, same day: 14 rounds of double flings on both lists a
+setting (about 2,000 panel frames), gate on, off and on again:
+
+| Rotation | Gate | Late chunks | Frames a list waited | Rows drawn ahead, a second | Least slack |
+|---|---|---|---|---|---|
+| 0 | on | 0 | 4–7 | about 7,800 | 1,143 µs |
+| 0 | off | 0 | 8 | 9,200 | 832 µs |
+| 90 | on | 0 | 15–17 | about 7,000 | 1,170 µs |
+| 90 | off | 0 | 7 | 8,500 | 897 µs |
+
+(The first run after each boot also counted two late chunks, the same two at boot noted
+under [Tests](#tests); they are left out, with that run's slack.) The off-screen self-test still
+differs from LVGL by 0 pixels.
 
 ### The fill
 

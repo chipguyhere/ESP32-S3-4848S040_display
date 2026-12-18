@@ -22,8 +22,7 @@
  *   - PSRAM: OPI PSRAM
  *   - USB CDC On Boot: Disabled  (Serial is UART0: the CH340C behind the USB-C port)
  *   - Flash Size: 16MB (128Mb), Partition Scheme: 16M Flash (3MB APP/9.9MB FATFS)
- *   - Arduino Runs On: Core 0 (Core 1 works too; the balls are drawn on core 1
- *     either way, by the display's fill task)
+ *   - Arduino Runs On: Core 1 (the default)
  *   - Serial: prints a status line every second.
  *
  * Copyright (c) 2026 chipguyhere
@@ -164,16 +163,15 @@ static void build_strip() {
     balls_set_speed(START_SPEED);
     y += 40;
 
-    // Bottom left: how this demo gets its frame rate.
+    // Full width, above the frame rate: how this demo gets it.
     lv_obj_t *note = lv_label_create(scr);
     lv_label_set_long_mode(note, LV_LABEL_LONG_WRAP);
-    lv_obj_set_width(note, W / 2 + 40);
+    lv_obj_set_width(note, W - 2 * m);
     lv_obj_set_style_text_color(note, lv_color_hex(0xA0A0B0), 0);
-    lv_label_set_text_fmt(note,
-        "This frame rate comes from bypassing LVGL for the ball area: the balls are "
-        "drawn straight into the display's scan-out buffers. Only this strip is LVGL. "
-        "(Arduino on core %d.)", xPortGetCoreID());
-    lv_obj_align(note, LV_ALIGN_BOTTOM_LEFT, m, -8);
+    lv_label_set_text(note,
+        "The balls bypass LVGL: they are drawn straight into the "
+        "display's scan-out buffers. Only this strip is LVGL.");
+    lv_obj_set_pos(note, m, y - 8);   // two lines, then g_perf's two
 
     // Bottom right: frame rate and CPU.
     g_perf = make_label(scr, "");
